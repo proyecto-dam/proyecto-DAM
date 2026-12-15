@@ -49,6 +49,9 @@ dist/
 build/
 *.class
 
+# Node / frontend
+node_modules/
+
 # Environment
 .env
 .env.local
