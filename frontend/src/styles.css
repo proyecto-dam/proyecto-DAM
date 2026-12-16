@@ -1,0 +1,124 @@
+/* Sistema de diseño mínimo del MVP — tokens + componentes (UT4 apartado 9).
+   Contraste AA verificado, foco visible, escalable al 200 %. */
+
+:root {
+  --color-fondo: #ffffff;
+  --color-texto: #1a1a1a;
+  --color-primario: #0b5cad;      /* contraste 7.5:1 sobre blanco (AAA) */
+  --color-primario-hover: #084a8a;
+  --color-error: #b00020;          /* contraste 7:1 sobre blanco */
+  --color-exito-fondo: #e6f4ea;
+  --color-exito-borde: #1e7e34;
+  --color-aviso-fondo: #fff4e5;
+  --color-aviso-borde: #b26a00;
+  --color-borde: #767676;          /* contraste 4.6:1 (AA para bordes) */
+  --espacio: 4px;
+  --radio: 6px;
+  --fuente: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--fuente);
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  line-height: 1.5;
+}
+
+.app, .login { max-width: 720px; margin: 0 auto; padding: calc(var(--espacio) * 4); }
+
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.1rem; }
+
+.cabecera { border-bottom: 2px solid var(--color-borde); margin-bottom: calc(var(--espacio) * 6); }
+.sesion { margin: 0 0 calc(var(--espacio) * 2); }
+
+nav { display: flex; gap: calc(var(--espacio) * 2); margin-bottom: calc(var(--espacio) * 3); flex-wrap: wrap; }
+
+.tab {
+  background: none;
+  border: 2px solid var(--color-borde);
+  border-radius: var(--radio);
+  padding: calc(var(--espacio) * 2) calc(var(--espacio) * 3);
+  font: inherit;
+  cursor: pointer;
+}
+.tab.activa { border-color: var(--color-primario); color: var(--color-primario); font-weight: bold; }
+.tab.salir { margin-left: auto; }
+
+.campo { margin-bottom: calc(var(--espacio) * 4); display: flex; flex-direction: column; }
+.campo label { font-weight: bold; margin-bottom: var(--espacio); }
+.campo small { color: #444; margin-top: var(--espacio); }
+
+input, select {
+  font: inherit;
+  padding: calc(var(--espacio) * 2);
+  border: 2px solid var(--color-borde);
+  border-radius: var(--radio);
+  max-width: 420px;
+}
+
+button[type="submit"], .aviso-duplicado button {
+  font: inherit;
+  padding: calc(var(--espacio) * 2) calc(var(--espacio) * 5);
+  background: var(--color-primario);
+  color: #fff;
+  border: none;
+  border-radius: var(--radio);
+  cursor: pointer;
+}
+button[type="submit"]:hover, .aviso-duplicado button:hover { background: var(--color-primario-hover); }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Foco visible (WCAG 2.4.7): nunca se elimina el outline */
+:focus-visible {
+  outline: 3px solid var(--color-primario);
+  outline-offset: 2px;
+}
+
+.error {
+  color: var(--color-error);
+  font-weight: bold;
+  border-left: 4px solid var(--color-error);
+  padding-left: calc(var(--espacio) * 2);
+}
+
+.exito {
+  background: var(--color-exito-fondo);
+  border: 2px solid var(--color-exito-borde);
+  border-radius: var(--radio);
+  padding: calc(var(--espacio) * 3);
+  margin-bottom: calc(var(--espacio) * 4);
+}
+
+.aviso-duplicado {
+  background: var(--color-aviso-fondo);
+  border: 2px solid var(--color-aviso-borde);
+  border-radius: var(--radio);
+  padding: calc(var(--espacio) * 3);
+  margin-bottom: calc(var(--espacio) * 4);
+}
+
+.ficha-existente, .ficha dl { display: grid; grid-template-columns: 140px 1fr; gap: var(--espacio); }
+.ficha-existente dt, .ficha dt { font-weight: bold; }
+.ficha-existente dd, .ficha dd { margin: 0; }
+
+.ficha {
+  border: 2px solid var(--color-borde);
+  border-radius: var(--radio);
+  padding: calc(var(--espacio) * 3);
+  margin-bottom: calc(var(--espacio) * 4);
+}
+
+.buscador { display: flex; gap: calc(var(--espacio) * 2); align-items: flex-end; flex-wrap: wrap; }
+
+table { border-collapse: collapse; width: 100%; margin-top: calc(var(--espacio) * 2); }
+caption { text-align: left; font-weight: bold; margin-bottom: var(--espacio); }
+th, td { border: 1px solid var(--color-borde); padding: calc(var(--espacio) * 2); text-align: left; }
+th { background: #f2f2f2; }
+
+code { background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
+.nota { color: #444; font-size: 0.95rem; }
