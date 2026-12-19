@@ -7,6 +7,8 @@ import React, {
 
 import './App.css';
 
+import { api } from './api';
+
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import AltaCliente from './components/AltaCliente';
@@ -147,20 +149,21 @@ function GestionClientes({ sesion, onLogout }) {
 
     try {
 
-      const respuesta = await fetch('/api/v1/clientes', {
+      const respuesta = await api(
 
-        method: 'GET',
+        '/api/v1/clientes',
 
-        headers: {
+        {
 
-          Authorization: `Basic ${sesion.credenciales}`,
-          Accept: 'application/json',
+          method: 'GET',
+
+          signal: controlador.signal,
 
         },
 
-        signal: controlador.signal,
+        sesion.credenciales
 
-      });
+      );
 
 
       if (controlador.signal.aborted) {
@@ -330,24 +333,29 @@ function GestionClientes({ sesion, onLogout }) {
 
     try {
 
-      const respuesta = await fetch('/api/v1/clientes', {
+      const respuesta = await api(
 
-        method: 'POST',
+        '/api/v1/clientes',
 
-        headers: {
+        {
 
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Authorization: `Basic ${sesion.credenciales}`,
-          'X-Usuario': sesion.usuario,
+          method: 'POST',
+
+          headers: {
+
+            'X-Usuario': sesion.usuario,
+
+          },
+
+          body: JSON.stringify(datosNuevos),
+
+          signal: controlador.signal,
 
         },
 
-        body: JSON.stringify(datosNuevos),
+        sesion.credenciales
 
-        signal: controlador.signal,
-
-      });
+      );
 
 
       if (controlador.signal.aborted) {
@@ -559,7 +567,7 @@ function GestionClientes({ sesion, onLogout }) {
 
     try {
 
-      const respuesta = await fetch(
+      const respuesta = await api(
 
         `/api/v1/clientes/${encodeURIComponent(idUnico)}`,
 
@@ -567,16 +575,11 @@ function GestionClientes({ sesion, onLogout }) {
 
           method: 'GET',
 
-          headers: {
-
-            Authorization: `Basic ${sesion.credenciales}`,
-            Accept: 'application/json',
-
-          },
-
           signal: controlador.signal,
 
-        }
+        },
+
+        sesion.credenciales
 
       );
 

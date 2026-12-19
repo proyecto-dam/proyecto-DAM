@@ -1,40 +1,76 @@
 import React, { useState } from 'react';
+import { api } from '../api';
+
+
+// COMPONENTE DE INICIO DE SESIÓN
 
 export default function Login({ onLogin }) {
+
+  // ESTADOS DEL FORMULARIO
+
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [rol, setRol] = useState('comercial');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
+
+  // VALIDAR CREDENCIALES DE ACCESO
+
   const iniciarSesion = async (e) => {
+
     e.preventDefault();
+
     setError('');
     setCargando(true);
 
     try {
+
       const credenciales = btoa(`${usuario}:${password}`);
 
-      const respuesta = await fetch('/api/v1/clientes', {
-        headers: {
-          Authorization: `Basic ${credenciales}`,
+      const respuesta = await api(
+        '/api/v1/clientes',
+        {
+          method: 'GET',
         },
-      });
+        credenciales
+      );
+
+
+      // CREDENCIALES INCORRECTAS
 
       if (respuesta.status === 401) {
+
         setError('Usuario o contraseña incorrectos.');
+
         return;
+
       }
+
+
+      // PERMISOS INSUFICIENTES
 
       if (respuesta.status === 403) {
+
         setError('No tienes permiso para acceder al sistema.');
+
         return;
+
       }
 
+
+      // SERVICIO NO DISPONIBLE
+
       if (!respuesta.ok) {
+
         setError('El servicio no está disponible en este momento.');
+
         return;
+
       }
+
+
+      // INICIAR SESIÓN
 
       onLogin({
         usuario,
@@ -42,15 +78,27 @@ export default function Login({ onLogin }) {
         credenciales,
       });
 
+
     } catch {
+
       setError('No se ha podido conectar con el servidor.');
+
     } finally {
+
       setCargando(false);
+
     }
+
   };
 
+
+  // INTERFAZ DE INICIO DE SESIÓN
+
   return (
+
     <main className="login-layout">
+
+      {/* IDENTIDAD CORPORATIVA */}
 
       <aside className="login-identity">
 
@@ -113,6 +161,9 @@ export default function Login({ onLogin }) {
 
       </aside>
 
+
+      {/* ÁREA DE ACCESO */}
+
       <section
         className="login-workspace"
         aria-labelledby="login-title"
@@ -135,6 +186,9 @@ export default function Login({ onLogin }) {
           <p className="login-description">
             Introduce tus credenciales de acceso.
           </p>
+
+
+          {/* FORMULARIO DE AUTENTICACIÓN */}
 
           <form
             className="login-form"
@@ -178,6 +232,7 @@ export default function Login({ onLogin }) {
               aria-describedby="perfil-ayuda"
               onChange={(e) => setRol(e.target.value)}
             >
+
               <option value="comercial">
                 Comercial
               </option>
@@ -189,6 +244,7 @@ export default function Login({ onLogin }) {
               <option value="administracion">
                 Administración
               </option>
+
             </select>
 
             <small
@@ -199,11 +255,19 @@ export default function Login({ onLogin }) {
               Los permisos dependen de tu cuenta.
             </small>
 
+
+            {/* MENSAJES DE ERROR */}
+
             {error && (
+
               <p className="login-error" role="alert">
                 {error}
               </p>
+
             )}
+
+
+            {/* BOTÓN DE ACCESO */}
 
             <button
               type="submit"
@@ -232,5 +296,7 @@ export default function Login({ onLogin }) {
       </section>
 
     </main>
+
   );
+
 }
