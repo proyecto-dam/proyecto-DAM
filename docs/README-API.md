@@ -94,11 +94,33 @@ Se devuelve cuando ya existe una ficha con ese NIF. **No se crea ninguna ficha n
 - `200` → ficha (mismo formato que la respuesta 201).
 - `404` → sin cuerpo.
 
-## 3. Listado de fichas
+## 3. Listado y búsqueda de fichas
 
 `GET /api/v1/clientes`
 
-- `200` → array de fichas.
+Parámetros opcionales y combinables (RF-02):
+
+| Parámetro | Tipo | Comportamiento |
+|-----------|------|----------------|
+| `nombre` | texto | Coincidencia parcial sin distinción de mayúsculas sobre el campo `nombre` |
+| `nif` | texto | Coincidencia exacta tras normalizar (trim + mayúsculas) |
+
+- Sin parámetros → `200` con todas las fichas.
+- Solo `nombre` → `200` con las coincidencias parciales.
+- Solo `nif` → `200` con la ficha de ese NIF (lista de 0 o 1 elementos).
+- Ambos → intersección: la ficha del NIF solo si además coincide el nombre.
+
+Ejemplos:
+
+```
+GET /api/v1/clientes
+GET /api/v1/clientes?nombre=ana
+GET /api/v1/clientes?nif=12345678Z
+GET /api/v1/clientes?nombre=ana&nif=12345678Z
+```
+
+> Desde el frontend del slice la búsqueda se hace filtrando la lista ya cargada;
+> estos parámetros quedan para clientes API (Swagger, curl, futura app móvil).
 
 ---
 

@@ -3,6 +3,7 @@ package com.softworld.mvp.controller;
 import com.softworld.mvp.model.Cliente;
 import com.softworld.mvp.service.ClienteService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -80,10 +81,17 @@ public class ClienteController {
     }
 
     /**
-     * Listado de clientes (consulta administrativa).
+     * Listado y búsqueda de clientes (RF-02).
+     * Parámetros opcionales combinables: {@code nombre} (parcial, sin distinción
+     * de mayúsculas) y {@code nif} (exacto). Sin parámetros devuelve todas las fichas.
      */
+    @Operation(summary = "Listado y búsqueda de clientes por nombre y/o NIF")
     @GetMapping
-    public ResponseEntity<List<Cliente>> listarClientes() {
-        return ResponseEntity.ok(clienteService.buscarTodos());
+    public ResponseEntity<List<Cliente>> listarClientes(
+            @Parameter(description = "Texto parcial del nombre (sin distinción de mayúsculas)")
+            @RequestParam(required = false) String nombre,
+            @Parameter(description = "NIF exacto del cliente")
+            @RequestParam(required = false) String nif) {
+        return ResponseEntity.ok(clienteService.buscarPorCriterios(nombre, nif));
     }
 }

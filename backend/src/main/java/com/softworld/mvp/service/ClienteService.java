@@ -74,6 +74,38 @@ public class ClienteService {
         return clienteRepository.findAll();
     }
 
+    /**
+     * Búsqueda de fichas por criterios (RF-02: consulta por nombre o NIF).
+     *
+     * <ul>
+     *   <li>Sin criterios: devuelve todas las fichas.</li>
+     *   <li>{@code nif}: coincidencia exacta tras normalizar (trim + mayúsculas).</li>
+     *   <li>{@code nombre}: coincidencia parcial sin distinción de mayúsculas sobre el campo nombre.</li>
+     *   <li>Ambos: se aplica el NIF y el resultado se filtra además por nombre.</li>
+     * </ul>
+     */
+    @Transactional(readOnly = true)
+    public List<Cliente> buscarPorCriterios(String nombre, String nif) {
+        String nifNormalizado = (nif == null || nif.isBlank()) ? null : normalizarNif(nif);
+        String nombreBuscado = (nombre == null || nombre.isBlank()) ? null : nombre.trim();
+
+        if (nifNormalizado != null) {
+            return clienteRepository.findByNif(nifNormalizado)
+                    .stream()
+                    .filter(cliente -> nombreBuscado == null
+                            || (cliente.getNombre() != null
+                            && cliente.getNombre().toLowerCase(Locale.ROOT)
+                            .contains(nombreBuscado.toLowerCase(Locale.ROOT))))
+                    .toList();
+        }
+
+        if (nombreBuscado != null) {
+            return clienteRepository.findByNombreContainingIgnoreCase(nombreBuscado);
+        }
+
+        return clienteRepository.findAll();
+    }
+
     private String generarIdUnico() {
         // Formato: CLI-YYYYMMDD-NNNN (secuencial simple para el slice).
         // Se verifica la unicidad porque count()+1 puede colisionar si hay

@@ -114,4 +114,29 @@ class ClienteControllerTest {
         mockMvc.perform(get("/api/v1/clientes/CLI-0000"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("GET con nombre y nif pasa los criterios al servicio (RF-02)")
+    void listado_conCriterios_devuelveFiltrado() throws Exception {
+        when(clienteService.buscarPorCriterios("ana", "12345678Z"))
+                .thenReturn(java.util.List.of(ficha));
+
+        mockMvc.perform(get("/api/v1/clientes")
+                        .param("nombre", "ana")
+                        .param("nif", "12345678Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idUnico").value("CLI-20261219-0001"))
+                .andExpect(jsonPath("$[0].nif").value("12345678Z"));
+    }
+
+    @Test
+    @DisplayName("GET sin criterios devuelve todas las fichas (RF-02)")
+    void listado_sinCriterios_devuelveTodas() throws Exception {
+        when(clienteService.buscarPorCriterios(null, null))
+                .thenReturn(java.util.List.of(ficha));
+
+        mockMvc.perform(get("/api/v1/clientes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].nombre").value("Ana"));
+    }
 }
