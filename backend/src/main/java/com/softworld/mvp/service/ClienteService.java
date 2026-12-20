@@ -5,13 +5,17 @@ import com.softworld.mvp.repository.ClienteRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
  * Servicio de clientes.
  * RF-01: genera identificador único al dar de alta.
- * RF-04: detecta duplicados por NIF/nombre y devuelve aviso sin crear.
+ * RF-04: detecta duplicados por NIF y devuelve aviso sin crear
+ * (decisión: no se crean dos fichas con el mismo NIF; ver ADR-002).
  * NFR-01: registra usuario de modificación para auditoría básica.
  */
 @Service
@@ -29,13 +33,20 @@ public class ClienteService {
      * @return Resultado con el cliente creado, o con aviso de duplicado si ya existe un NIF igual.
      */
     @Transactional
-public AltaResultado altaCliente(Cliente cliente, String usuario) {
-        Optional<Cliente> existentePorNif = clienteRepository.findByNif(cliente.getNif());
+    public AltaResultado altaCliente(Cliente cliente, String usuario) {
+        // Normalizar el NIF: la detección de duplicados no debe depender de
+        // que el cliente (front, Swagger, curl) lo envíe en mayúsculas.
+        String nifNormalizado = normalizarNif(cliente.getNif());
+        cliente.setNif(nifNormalizado);
+
+        Optional<Cliente> existentePorNif = clienteRepository.findByNif(nifNormalizado);
 
         if (existentePorNif.isPresent()) {
-            // RF-04: aviso de duplicado, exige confirmación explícita del usuario
+            // RF-04: aviso de duplicado. No se crea ninguna ficha nueva:
+            // el usuario debe consultar la existente o cancelar el alta.
             return new AltaResultado(false, existentePorNif.get(),
-                    "Ya existe un cliente con este NIF. Confirme explícitamente si desea crear una ficha duplicada.");
+                    "Ya existe un cliente con el NIF " + nifNormalizado
+                            + ". No se ha creado ninguna ficha nueva: consulte el cliente existente o cancele el alta.");
         }
 
         // Generar identificador único (RF-01)
@@ -45,7 +56,7 @@ public AltaResultado altaCliente(Cliente cliente, String usuario) {
 
         // NFR-01: auditoría básica
         cliente.setUsuarioModificacion(usuario);
-        cliente.setFechaModificacion(java.time.LocalDateTime.now());
+        cliente.setFechaModificacion(LocalDateTime.now());
 
         Cliente guardado = clienteRepository.save(cliente);
         return new AltaResultado(true, guardado, "Cliente dado de alta correctamente");
@@ -64,14 +75,24 @@ public AltaResultado altaCliente(Cliente cliente, String usuario) {
     }
 
     private String generarIdUnico() {
-        // Formato: CLI-YYYYMMDD-XXXX (secuencial simple para el slice)
-        String fecha = java.time.LocalDate.now().toString().replace("-", "");
-        long contador = clienteRepository.count() + 1;
-        return String.format("CLI-%s-%04d", fecha, contador);
+        // Formato: CLI-YYYYMMDD-NNNN (secuencial simple para el slice).
+        // Se verifica la unicidad porque count()+1 puede colisionar si hay
+        // altas simultáneas o huecos por bajas.
+        String fecha = LocalDate.now().toString().replace("-", "");
+        long secuencia = clienteRepository.count() + 1;
+        String candidato;
+        do {
+            candidato = String.format(Locale.ROOT, "CLI-%s-%04d", fecha, secuencia++);
+        } while (clienteRepository.existsByIdUnico(candidato));
+        return candidato;
+    }
+
+    private static String normalizarNif(String nif) {
+        return nif == null ? null : nif.trim().toUpperCase(Locale.ROOT);
     }
 
     /**
-     * Resultado del alta: indica si se creó o si hay un duplicado pendiente de confirmación.
+     * Resultado del alta: indica si se creó o si hay un duplicado detectado.
      */
     public record AltaResultado(boolean creado, Cliente cliente, String mensaje) {}
 }

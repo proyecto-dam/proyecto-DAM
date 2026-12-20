@@ -18,5 +18,7 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
     boolean existsByNif(String nif);
 
+    boolean existsByIdUnico(String idUnico);
+
     boolean existsByNombreContainingIgnoreCase(String nombre);
 }

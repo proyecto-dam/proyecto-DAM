@@ -7,9 +7,11 @@ Esta carpeta contiene las decisiones de arquitectura (ADR), evidencias del proce
 | Archivo | Contenido |
 |---------|-----------|
 | `ADR-001-stack.md` | Decisión de stack: Java 21 + Spring Boot 3 + JPA + PostgreSQL + Flyway |
-| `ADR-002-seguridad.md` | Seguridad NFR-01: usuarios en BD, roles, JWT diferido |
-| `README-API.md` | Documentación del contrato OpenAPI /api/v1 |
-| `DoD-checklist.md` | Definition of Done aplicada a cada historia |
+| `ADR-002-seguridad.md` | Seguridad del slice (Basic, usuario único) y semántica de duplicados RF-04 |
+| `README-API.md` | Contrato REST `/api/v1`: peticiones, respuestas y códigos de error |
+| `DoD-checklist.md` | Definition of Done aplicada a cada historia y a cada Pull Request |
+| `registro-cambios-infra.md` | Registro de cambios de infraestructura (Luis) |
+| `evidencias/` | Capturas y payloads sintéticos del vertical slice |
 
 ## Reglas del equipo (UT3)
 
