@@ -1,330 +1,891 @@
-import { useState, useEffect } from 'react';
-import { api, guardarCredenciales, borrarCredenciales } from './api';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
 
-/**
- * Frontend del MVP «Cliente único multicanal».
- * HU-01: alta de cliente con ID único generado por el sistema.
- * HU-02 (RF-04): aviso de duplicados con datos del cliente existente.
- * HU-03 (RF-02): consulta por ID único y listado.
- * NFR-01: login con credenciales nominativas (HTTP Basic) y rol declarado.
- * Accesibilidad WCAG 2.1 AA: labels asociados, foco visible, estados con
- * role="alert"/aria-live, operable solo con teclado.
- */
+import './App.css';
 
-const ROLES = ['administración', 'comercial', 'soporte'];
+import { api } from './api';
+
+import Login from './components/Login';
+import Dashboard from './components/Dashboard';
+import AltaCliente from './components/AltaCliente';
+import DuplicadoCliente from './components/DuplicadoCliente';
+import ListadoClientes from './components/ListadoClientes';
+import FichaCliente from './components/FichaCliente';
+
+
+// APLICACIÓN PRINCIPAL
 
 export default function App() {
-  const [sesion, setSesion] = useState(null); // { usuario, rol }
-  const [vista, setVista] = useState('alta'); // 'alta' | 'consulta'
+
+  const [sesion, setSesion] = useState(null);
+
+  const cerrarSesion = useCallback(() => {
+
+    setSesion(null);
+
+  }, []);
+
 
   if (!sesion) {
-    return <Login alEntrar={setSesion} />;
+
+    return <Login onLogin={setSesion} />;
+
   }
 
+
   return (
-    <div className="app">
-      <header className="cabecera">
-        <h1>SoftWorld — Cliente único</h1>
-        <p className="sesion">
-          Sesión: <strong>{sesion.usuario}</strong> · rol <strong>{sesion.rol}</strong>
-        </p>
-        <nav aria-label="Navegación principal">
-          <button
-            className={vista === 'alta' ? 'tab activa' : 'tab'}
-            aria-current={vista === 'alta' ? 'page' : undefined}
-            onClick={() => setVista('alta')}
-          >
-            Alta de cliente
-          </button>
-          <button
-            className={vista === 'consulta' ? 'tab activa' : 'tab'}
-            aria-current={vista === 'consulta' ? 'page' : undefined}
-            onClick={() => setVista('consulta')}
-          >
-            Consulta
-          </button>
-          <button
-            className="tab salir"
-            onClick={() => { borrarCredenciales(); setSesion(null); }}
-          >
-            Cerrar sesión
-          </button>
-        </nav>
-      </header>
-      <main>
-        {vista === 'alta' ? <AltaCliente usuario={sesion.usuario} /> : <ConsultaClientes />}
-      </main>
-    </div>
+
+    <Dashboard
+      sesion={sesion}
+      onLogout={cerrarSesion}
+    >
+
+      <GestionClientes
+        sesion={sesion}
+        onLogout={cerrarSesion}
+      />
+
+    </Dashboard>
+
   );
+
 }
 
-/* ---------------- Login (NFR-01) ---------------- */
 
-function Login({ alEntrar }) {
-  const [usuario, setUsuario] = useState('');
-  const [contrasena, setContrasena] = useState('');
-  const [rol, setRol] = useState(ROLES[0]);
+// GESTIÓN DE CLIENTES
+
+function GestionClientes({ sesion, onLogout }) {
+
+
+  // DATOS DEL FORMULARIO DE ALTA
+
+  const [nif, setNif] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [apellidos, setApellidos] = useState('');
+  const [email, setEmail] = useState('');
+  const [telefono, setTelefono] = useState('');
+
+
+  // ESTADOS DEL FORMULARIO
+
+  const [duplicado, setDuplicado] = useState(null);
+  const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
-  const entrar = async (e) => {
+
+  // ESTADOS DEL LISTADO
+
+  const [clientes, setClientes] = useState([]);
+  const [cargandoListado, setCargandoListado] = useState(true);
+  const [errorListado, setErrorListado] = useState('');
+
+
+  // ESTADOS DE LA FICHA INDIVIDUAL
+
+  const [fichaAbierta, setFichaAbierta] = useState(false);
+
+  const [clienteSeleccionado, setClienteSeleccionado] =
+    useState(null);
+
+  const [cargandoFicha, setCargandoFicha] = useState(false);
+  const [errorFicha, setErrorFicha] = useState('');
+
+
+  // CONTROL DE PETICIONES AL SERVIDOR
+
+  const peticionListado = useRef(null);
+  const peticionFicha = useRef(null);
+  const peticionAlta = useRef(null);
+  const altaEnCurso = useRef(false);
+
+
+  // PREPARAR LOS DATOS DEL FORMULARIO
+
+  const datosNuevos = {
+
+    nif: nif.trim().toUpperCase(),
+    nombre: nombre.trim(),
+    apellidos: apellidos.trim() || null,
+    email: email.trim() || null,
+    telefono: telefono.trim() || null,
+
+  };
+
+
+  // LIMPIAR LOS CAMPOS DEL FORMULARIO
+
+  const limpiarDatos = () => {
+
+    setNif('');
+    setNombre('');
+    setApellidos('');
+    setEmail('');
+    setTelefono('');
+
+  };
+
+
+  // RECUPERAR LISTADO DE CLIENTES
+  // GET /api/v1/clientes
+
+  const cargarClientes = useCallback(async () => {
+
+    // CANCELAR UNA CONSULTA ANTERIOR SI SIGUE ACTIVA
+
+    peticionListado.current?.abort();
+
+    const controlador = new AbortController();
+
+    peticionListado.current = controlador;
+
+    setCargandoListado(true);
+    setErrorListado('');
+
+
+    try {
+
+      const respuesta = await api(
+
+        '/api/v1/clientes',
+
+        {
+
+          method: 'GET',
+
+          signal: controlador.signal,
+
+        },
+
+        sesion.credenciales
+
+      );
+
+
+      if (controlador.signal.aborted) {
+        return;
+      }
+
+
+      if (respuesta.status === 401) {
+
+        onLogout();
+
+        return;
+
+      }
+
+
+      if (respuesta.status === 403) {
+
+        setErrorListado(
+          'No tienes permiso para consultar el listado de clientes.'
+        );
+
+        return;
+
+      }
+
+
+      if (!respuesta.ok) {
+
+        setErrorListado(
+          'El servidor no ha podido recuperar el listado de clientes.'
+        );
+
+        return;
+
+      }
+
+
+      const datos = await respuesta.json();
+
+
+      if (controlador.signal.aborted) {
+        return;
+      }
+
+
+      if (!Array.isArray(datos)) {
+
+        setErrorListado(
+          'El servidor ha devuelto un formato de datos inesperado.'
+        );
+
+        return;
+
+      }
+
+
+      setClientes(datos);
+
+
+    } catch (errorPeticion) {
+
+      if (
+        errorPeticion.name === 'AbortError' ||
+        controlador.signal.aborted
+      ) {
+
+        return;
+
+      }
+
+
+      setErrorListado(
+        'No se ha podido establecer comunicación con el servidor.'
+      );
+
+
+    } finally {
+
+      if (peticionListado.current === controlador) {
+
+        peticionListado.current = null;
+
+        if (!controlador.signal.aborted) {
+
+          setCargandoListado(false);
+
+        }
+
+      }
+
+    }
+
+  }, [sesion.credenciales, onLogout]);
+
+
+  // CARGAR EL LISTADO AL ENTRAR EN GESTIÓN DE CLIENTES
+
+  useEffect(() => {
+
+    cargarClientes();
+
+    return () => {
+
+      peticionListado.current?.abort();
+      peticionFicha.current?.abort();
+      peticionAlta.current?.abort();
+
+    };
+
+  }, [cargarClientes]);
+
+
+  // ACTUALIZAR LISTADO
+
+  const actualizarListado = () => {
+
+    if (altaEnCurso.current) {
+
+      return;
+
+    }
+
+    cargarClientes();
+
+  };
+
+
+  // REGISTRAR CLIENTE
+  // POST /api/v1/clientes
+
+  const manejarAlta = async (e) => {
+
     e.preventDefault();
+
+
+    if (altaEnCurso.current || duplicado !== null) {
+
+      return;
+
+    }
+
+
+    setMensaje('');
     setError('');
+
+
+    if (!nif.trim() || !nombre.trim()) {
+
+      setError(
+        'Completa los campos obligatorios.'
+      );
+
+      return;
+
+    }
+
+
+    altaEnCurso.current = true;
+
+    const controlador = new AbortController();
+
+    peticionAlta.current = controlador;
+
     setCargando(true);
-    guardarCredenciales(usuario, contrasena);
-    // Validamos las credenciales contra la API: si devuelve 401, son incorrectas.
-    const respuesta = await api('/api/v1/clientes');
-    setCargando(false);
-    if (respuesta.status === 401) {
-      borrarCredenciales();
-      setError('Usuario o contraseña incorrectos. Inténtelo de nuevo.');
-      return;
+
+
+    try {
+
+      const respuesta = await api(
+
+        '/api/v1/clientes',
+
+        {
+
+          method: 'POST',
+
+          headers: {
+
+            'X-Usuario': sesion.usuario,
+
+          },
+
+          body: JSON.stringify(datosNuevos),
+
+          signal: controlador.signal,
+
+        },
+
+        sesion.credenciales
+
+      );
+
+
+      if (controlador.signal.aborted) {
+        return;
+      }
+
+
+      // SESIÓN NO AUTORIZADA
+
+      if (respuesta.status === 401) {
+
+        onLogout();
+
+        return;
+
+      }
+
+
+      // PERMISOS INSUFICIENTES
+
+      if (respuesta.status === 403) {
+
+        setError(
+          'No tienes permiso para registrar clientes.'
+        );
+
+        return;
+
+      }
+
+
+      // CLIENTE DUPLICADO
+
+      if (respuesta.status === 409) {
+
+        const datos = await respuesta.json();
+
+        if (controlador.signal.aborted) {
+          return;
+        }
+
+
+        if (!datos.clienteExistente) {
+
+          setError(
+            'Existe un conflicto con los datos del cliente.'
+          );
+
+          return;
+
+        }
+
+
+        setDuplicado(datos.clienteExistente);
+
+        return;
+
+      }
+
+
+      // DATOS RECHAZADOS POR EL SERVIDOR
+
+      if (respuesta.status === 400) {
+
+        setError(
+          'El servidor ha rechazado los datos. Revisa el formulario.'
+        );
+
+        return;
+
+      }
+
+
+      // OTROS ERRORES DEL SERVIDOR
+
+      if (!respuesta.ok) {
+
+        setError(
+          'No se ha podido registrar el cliente.'
+        );
+
+        return;
+
+      }
+
+
+      // REGISTRO REALIZADO CORRECTAMENTE
+
+      const clienteCreado = await respuesta.json();
+
+
+      if (controlador.signal.aborted) {
+        return;
+      }
+
+
+      if (!clienteCreado?.idUnico) {
+
+        setError(
+          'El servidor ha devuelto una respuesta inesperada. Actualiza el listado antes de volver a registrar el cliente.'
+        );
+
+        return;
+
+      }
+
+
+      limpiarDatos();
+
+      setDuplicado(null);
+
+      setMensaje(
+        `Cliente registrado correctamente. Identificador: ${clienteCreado.idUnico}.`
+      );
+
+
+      // RECUPERAR EL LISTADO ACTUALIZADO DESDE EL SERVIDOR
+
+      await cargarClientes();
+
+
+    } catch (errorPeticion) {
+
+      if (
+        errorPeticion.name === 'AbortError' ||
+        controlador.signal.aborted
+      ) {
+
+        return;
+
+      }
+
+
+      setError(
+        'No se ha podido confirmar el registro. Actualiza el listado antes de volver a intentarlo.'
+      );
+
+
+    } finally {
+
+      if (peticionAlta.current === controlador) {
+
+        peticionAlta.current = null;
+
+        altaEnCurso.current = false;
+
+        if (!controlador.signal.aborted) {
+
+          setCargando(false);
+
+        }
+
+      }
+
     }
-    if (!respuesta.ok) {
-      borrarCredenciales();
-      setError('No se puede conectar con el servidor. ¿Está el backend arrancado?');
-      return;
-    }
-    alEntrar({ usuario, rol });
+
   };
 
-  return (
-    <main className="login">
-      <h1>SoftWorld — Cliente único</h1>
-      <form onSubmit={entrar} aria-label="Formulario de acceso">
-        <div className="campo">
-          <label htmlFor="usuario">Usuario</label>
-          <input
-            id="usuario"
-            name="usuario"
-            autoComplete="username"
-            value={usuario}
-            onChange={(e) => setUsuario(e.target.value)}
-            required
-            aria-describedby={error ? 'login-error' : undefined}
-          />
-        </div>
-        <div className="campo">
-          <label htmlFor="contrasena">Contraseña</label>
-          <input
-            id="contrasena"
-            name="contrasena"
-            type="password"
-            autoComplete="current-password"
-            value={contrasena}
-            onChange={(e) => setContrasena(e.target.value)}
-            required
-            aria-describedby={error ? 'login-error' : undefined}
-          />
-        </div>
-        <div className="campo">
-          <label htmlFor="rol">Rol</label>
-          <select id="rol" name="rol" value={rol} onChange={(e) => setRol(e.target.value)}>
-            {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </div>
-        {error && <p id="login-error" role="alert" className="error">{error}</p>}
-        <button type="submit" disabled={cargando}>
-          {cargando ? 'Comprobando…' : 'Entrar'}
-        </button>
-      </form>
-      <p className="nota">Entorno de desarrollo: usuario <code>admin</code>, contraseña <code>admin</code>.</p>
-    </main>
-  );
-}
 
-/* ---------------- Alta de cliente (HU-01 / HU-02) ---------------- */
+  // CANCELAR ALTA DUPLICADA
 
-const VACIO = { nif: '', nombre: '', apellidos: '', email: '', telefono: '' };
+  const cancelarDuplicado = () => {
 
-function AltaCliente({ usuario }) {
-  const [form, setForm] = useState(VACIO);
-  const [estado, setEstado] = useState('idle'); // idle | enviando
-  const [exito, setExito] = useState(null);     // cliente creado
-  const [duplicado, setDuplicado] = useState(null); // { mensaje, clienteExistente }
-  const [error, setError] = useState('');
+    setDuplicado(null);
+    setError('');
 
-  const cambiar = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+    setMensaje(
+      'Alta cancelada. No se ha creado ningún cliente.'
+    );
 
-  const enviar = async (e) => {
-    e.preventDefault();
-    setExito(null); setDuplicado(null); setError('');
-    setEstado('enviando');
-    const respuesta = await api('/api/v1/clientes', {
-      method: 'POST',
-      headers: { 'X-Usuario': usuario },
-      body: JSON.stringify(form)
+
+    requestAnimationFrame(() => {
+
+      document.getElementById('nif')?.focus();
+
     });
-    setEstado('idle');
 
-    if (respuesta.status === 201) {
-      setExito(await respuesta.json());
-      setForm(VACIO);
-      return;
-    }
-    if (respuesta.status === 409) {
-      // RF-04: aviso con el cliente existente; el usuario decide qué hacer.
-      setDuplicado(await respuesta.json());
-      return;
-    }
-    if (respuesta.status === 400) {
-      setError('Los datos no son válidos. Revise que NIF y nombre estén completos.');
-      return;
-    }
-    setError(`Error inesperado (${respuesta.status}). Inténtelo de nuevo.`);
   };
 
-  return (
-    <section aria-labelledby="titulo-alta">
-      <h2 id="titulo-alta">Alta de cliente</h2>
 
-      {exito && (
-        <div role="status" className="exito">
-          <p><strong>Cliente creado correctamente.</strong></p>
-          <p>ID único asignado: <code>{exito.idUnico}</code> — {exito.nombre}</p>
-        </div>
-      )}
+  // CONSULTAR FICHA INDIVIDUAL
+  // GET /api/v1/clientes/{idUnico}
+
+  const consultarCliente = async (idUnico) => {
+
+    if (!idUnico) {
+
+      return;
+
+    }
+
+
+    // CANCELAR UNA CONSULTA ANTERIOR
+
+    peticionFicha.current?.abort();
+
+    const controlador = new AbortController();
+
+    peticionFicha.current = controlador;
+
+
+    // ABRIR LA VENTANA EN ESTADO DE CARGA
+
+    setClienteSeleccionado(null);
+    setErrorFicha('');
+    setCargandoFicha(true);
+    setFichaAbierta(true);
+
+
+    try {
+
+      const respuesta = await api(
+
+        `/api/v1/clientes/${encodeURIComponent(idUnico)}`,
+
+        {
+
+          method: 'GET',
+
+          signal: controlador.signal,
+
+        },
+
+        sesion.credenciales
+
+      );
+
+
+      if (controlador.signal.aborted) {
+        return;
+      }
+
+
+      // SESIÓN NO AUTORIZADA
+
+      if (respuesta.status === 401) {
+
+        onLogout();
+
+        return;
+
+      }
+
+
+      // PERMISOS INSUFICIENTES
+
+      if (respuesta.status === 403) {
+
+        setErrorFicha(
+          'No tienes permiso para consultar esta ficha.'
+        );
+
+        return;
+
+      }
+
+
+      // CLIENTE NO ENCONTRADO
+
+      if (respuesta.status === 404) {
+
+        setErrorFicha(
+          'El cliente solicitado no existe o ya no está disponible.'
+        );
+
+        return;
+
+      }
+
+
+      // OTROS ERRORES DEL SERVIDOR
+
+      if (!respuesta.ok) {
+
+        setErrorFicha(
+          'El servidor no ha podido recuperar la ficha del cliente.'
+        );
+
+        return;
+
+      }
+
+
+      const cliente = await respuesta.json();
+
+
+      if (controlador.signal.aborted) {
+        return;
+      }
+
+
+      if (!cliente || cliente.idUnico !== idUnico) {
+
+        setErrorFicha(
+          'El servidor ha devuelto una ficha inesperada.'
+        );
+
+        return;
+
+      }
+
+
+      setClienteSeleccionado(cliente);
+
+
+    } catch (errorPeticion) {
+
+      if (
+        errorPeticion.name === 'AbortError' ||
+        controlador.signal.aborted
+      ) {
+
+        return;
+
+      }
+
+
+      setErrorFicha(
+        'No se ha podido establecer comunicación con el servidor.'
+      );
+
+
+    } finally {
+
+      if (peticionFicha.current === controlador) {
+
+        peticionFicha.current = null;
+
+        if (!controlador.signal.aborted) {
+
+          setCargandoFicha(false);
+
+        }
+
+      }
+
+    }
+
+  };
+
+
+  // CERRAR FICHA INDIVIDUAL
+
+  const cerrarFicha = () => {
+
+    peticionFicha.current?.abort();
+
+    peticionFicha.current = null;
+
+    setFichaAbierta(false);
+    setClienteSeleccionado(null);
+    setCargandoFicha(false);
+    setErrorFicha('');
+
+  };
+
+
+  // UTILIZAR CLIENTE EXISTENTE
+
+  const usarClienteExistente = () => {
+
+    if (!duplicado?.idUnico) {
+
+      return;
+
+    }
+
+
+    const idUnico = duplicado.idUnico;
+
+
+    setDuplicado(null);
+
+    limpiarDatos();
+
+    setError('');
+
+
+    setMensaje(
+      'Cliente existente seleccionado. No se ha creado una nueva ficha.'
+    );
+
+
+    requestAnimationFrame(() => {
+
+      document.getElementById('listado-title')?.focus();
+
+      consultarCliente(idUnico);
+
+    });
+
+  };
+
+
+  // INTERFAZ DE GESTIÓN DE CLIENTES
+
+  return (
+
+    <div className="clients-page">
+
+
+      <h1>Gestión de clientes</h1>
+
+
+      <p className="clients-description">
+
+        Registra nuevos clientes y consulta sus fichas
+        desde un único espacio de trabajo.
+
+      </p>
+
+
+      {/* FORMULARIO DE ALTA */}
+
+      <AltaCliente
+
+        nif={nif}
+        setNif={setNif}
+
+        nombre={nombre}
+        setNombre={setNombre}
+
+        apellidos={apellidos}
+        setApellidos={setApellidos}
+
+        email={email}
+        setEmail={setEmail}
+
+        telefono={telefono}
+        setTelefono={setTelefono}
+
+        manejarAlta={manejarAlta}
+
+        cargando={cargando}
+
+        duplicado={duplicado}
+
+      />
+
+
+      {/* AVISO DE CLIENTE DUPLICADO */}
 
       {duplicado && (
-        <div role="alert" className="aviso-duplicado">
-          <h3>Posible duplicado detectado</h3>
-          <p>{duplicado.mensaje}</p>
-          <dl className="ficha-existente">
-            <dt>ID único</dt><dd><code>{duplicado.clienteExistente.idUnico}</code></dd>
-            <dt>NIF</dt><dd>{duplicado.clienteExistente.nif}</dd>
-            <dt>Nombre</dt><dd>{duplicado.clienteExistente.nombre}</dd>
-            <dt>Estado</dt><dd>{duplicado.clienteExistente.estado}</dd>
-          </dl>
-          <p className="nota">
-            El NIF es un identificador legal único: no se creará una segunda ficha con el mismo NIF.
-            Compruebe la ficha existente o corrija los datos del formulario.
-          </p>
-          <button type="button" onClick={() => setDuplicado(null)}>Entendido, corregir datos</button>
-        </div>
+
+        <DuplicadoCliente
+
+          datosNuevos={datosNuevos}
+
+          clienteExistente={duplicado}
+
+          onCancelar={cancelarDuplicado}
+
+          onUsarExistente={usarClienteExistente}
+
+        />
+
       )}
 
-      {error && <p role="alert" className="error">{error}</p>}
 
-      <form onSubmit={enviar} aria-label="Formulario de alta de cliente">
-        <div className="campo">
-          <label htmlFor="nif">NIF *</label>
-          <input id="nif" name="nif" value={form.nif} onChange={cambiar} required maxLength={15}
-                 aria-describedby="ayuda-nif" />
-          <small id="ayuda-nif">Obligatorio. Máximo 15 caracteres.</small>
-        </div>
-        <div className="campo">
-          <label htmlFor="nombre">Nombre *</label>
-          <input id="nombre" name="nombre" value={form.nombre} onChange={cambiar} required maxLength={100} />
-        </div>
-        <div className="campo">
-          <label htmlFor="apellidos">Apellidos</label>
-          <input id="apellidos" name="apellidos" value={form.apellidos} onChange={cambiar} maxLength={100} />
-        </div>
-        <div className="campo">
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" value={form.email} onChange={cambiar} maxLength={100} />
-        </div>
-        <div className="campo">
-          <label htmlFor="telefono">Teléfono</label>
-          <input id="telefono" name="telefono" type="tel" value={form.telefono} onChange={cambiar} maxLength={20} />
-        </div>
-        <button type="submit" disabled={estado === 'enviando'}>
-          {estado === 'enviando' ? 'Creando…' : 'Crear cliente'}
-        </button>
-      </form>
-    </section>
-  );
-}
+      {/* MENSAJES INFORMATIVOS */}
 
-/* ---------------- Consulta (HU-03 / RF-02) ---------------- */
+      {mensaje && !duplicado && (
 
-function ConsultaClientes() {
-  const [clientes, setClientes] = useState([]);
-  const [busqueda, setBusqueda] = useState('');
-  const [resultado, setResultado] = useState(null); // ficha encontrada
-  const [mensaje, setMensaje] = useState('');
-  const [cargando, setCargando] = useState(false);
+        <p
+          role="status"
+          style={{ color: 'var(--text)' }}
+        >
 
-  const cargarTodos = async () => {
-    setCargando(true);
-    setMensaje('');
-    const respuesta = await api('/api/v1/clientes');
-    setCargando(false);
-    if (respuesta.ok) {
-      setClientes(await respuesta.json());
-    } else {
-      setMensaje(`No se pudo cargar el listado (${respuesta.status}).`);
-    }
-  };
+          {mensaje}
 
-  useEffect(() => { cargarTodos(); }, []);
+        </p>
 
-  const buscar = async (e) => {
-    e.preventDefault();
-    setResultado(null); setMensaje('');
-    const respuesta = await api(`/api/v1/clientes/${encodeURIComponent(busqueda.trim())}`);
-    if (respuesta.status === 404) {
-      setMensaje(`No existe ningún cliente con el ID «${busqueda.trim()}».`);
-      return;
-    }
-    if (respuesta.ok) {
-      setResultado(await respuesta.json());
-      return;
-    }
-    setMensaje(`Error inesperado (${respuesta.status}).`);
-  };
-
-  return (
-    <section aria-labelledby="titulo-consulta">
-      <h2 id="titulo-consulta">Consulta de clientes</h2>
-
-      <form onSubmit={buscar} aria-label="Buscar cliente por ID único" className="buscador">
-        <div className="campo">
-          <label htmlFor="buscar-id">Buscar por ID único</label>
-          <input id="buscar-id" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
-                 placeholder="CLI-20261210-0004" required />
-        </div>
-        <button type="submit">Buscar</button>
-      </form>
-
-      <div aria-live="polite">
-        {mensaje && <p role="alert" className="error">{mensaje}</p>}
-        {resultado && (
-          <article className="ficha" aria-label="Ficha del cliente">
-            <h3>{resultado.nombre} {resultado.apellidos || ''}</h3>
-            <dl>
-              <dt>ID único</dt><dd><code>{resultado.idUnico}</code></dd>
-              <dt>NIF</dt><dd>{resultado.nif}</dd>
-              <dt>Email</dt><dd>{resultado.email || '—'}</dd>
-              <dt>Teléfono</dt><dd>{resultado.telefono || '—'}</dd>
-              <dt>Estado</dt><dd>{resultado.estado}</dd>
-              <dt>Fecha de alta</dt><dd>{new Date(resultado.fechaAlta).toLocaleString('es-ES')}</dd>
-            </dl>
-          </article>
-        )}
-      </div>
-
-      <h3>Listado completo</h3>
-      {cargando ? <p role="status">Cargando clientes…</p> : (
-        clientes.length === 0 ? <p>No hay clientes registrados todavía.</p> : (
-          <table>
-            <caption>Listado de clientes registrados en el sistema</caption>
-            <thead>
-              <tr><th scope="col">ID único</th><th scope="col">NIF</th><th scope="col">Nombre</th><th scope="col">Estado</th></tr>
-            </thead>
-            <tbody>
-              {clientes.map((c) => (
-                <tr key={c.idUnico}>
-                  <td><code>{c.idUnico}</code></td>
-                  <td>{c.nif}</td>
-                  <td>{c.nombre}</td>
-                  <td>{c.estado}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )
       )}
-    </section>
+
+
+      {/* MENSAJES DE ERROR */}
+
+      {error && (
+
+        <p
+          role="alert"
+          style={{ color: 'var(--danger)' }}
+        >
+
+          {error}
+
+        </p>
+
+      )}
+
+
+      {/* LISTADO DE CLIENTES */}
+
+      <ListadoClientes
+
+        clientes={clientes}
+
+        cargando={cargandoListado}
+
+        error={errorListado}
+
+        onConsultar={consultarCliente}
+
+        onActualizar={
+          cargando ? undefined : actualizarListado
+        }
+
+      />
+
+
+      {/* VENTANA DE CONSULTA INDIVIDUAL */}
+
+      {fichaAbierta && (
+
+        <FichaCliente
+
+          cliente={clienteSeleccionado}
+
+          cargando={cargandoFicha}
+
+          error={errorFicha}
+
+          onCerrar={cerrarFicha}
+
+        />
+
+      )}
+
+    </div>
+
   );
+
 }
