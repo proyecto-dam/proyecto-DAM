@@ -102,4 +102,47 @@ class ClienteServiceTest {
         assertThat(resultado).isPresent();
         assertThat(resultado.get().getNombre()).isEqualTo("Ana");
     }
+
+    @Test
+    @DisplayName("Búsqueda por nombre: delega la coincidencia parcial en el repositorio (RF-02)")
+    void buscarPorCriterios_soloNombre_devuelveCoincidencias() {
+        when(clienteRepository.findByNombreContainingIgnoreCase("ana"))
+                .thenReturn(java.util.List.of(clienteNuevo));
+
+        var resultado = clienteService.buscarPorCriterios("ana", null);
+
+        assertThat(resultado).containsExactly(clienteNuevo);
+    }
+
+    @Test
+    @DisplayName("Búsqueda por NIF: normaliza espacios y minúsculas antes de buscar (RF-02)")
+    void buscarPorCriterios_soloNif_normalizaYBusca() {
+        Cliente existente = new Cliente("12345678Z", "Ana", "García López", null, null);
+        when(clienteRepository.findByNif("12345678Z")).thenReturn(Optional.of(existente));
+
+        var resultado = clienteService.buscarPorCriterios(null, " 12345678z ");
+
+        assertThat(resultado).containsExactly(existente);
+    }
+
+    @Test
+    @DisplayName("Búsqueda por NIF y nombre: si el nombre no coincide, devuelve lista vacía (RF-02)")
+    void buscarPorCriterios_nifYNombreSinCoincidencia_devuelveVacio() {
+        Cliente existente = new Cliente("12345678Z", "Ana", "García López", null, null);
+        when(clienteRepository.findByNif("12345678Z")).thenReturn(Optional.of(existente));
+
+        var resultado = clienteService.buscarPorCriterios("pedro", "12345678Z");
+
+        assertThat(resultado).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Sin criterios: devuelve todas las fichas")
+    void buscarPorCriterios_sinCriterios_devuelveTodas() {
+        when(clienteRepository.findAll()).thenReturn(java.util.List.of(clienteNuevo));
+
+        var resultado = clienteService.buscarPorCriterios(null, null);
+
+        assertThat(resultado).containsExactly(clienteNuevo);
+    }
 }
